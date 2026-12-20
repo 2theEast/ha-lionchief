@@ -46,6 +46,10 @@ Commands go to characteristic `08590f7e-db05-467e-8757-72f6faeb13d4` as `00 <cmd
 
 Not affiliated with Lionel.
 
+## About this project
+
+I'm building this with help from Claude, Anthropic's AI assistant, as a way to learn how Home Assistant integrations work. Claude wrote most of the first version; I'm testing it on my own layout and learning the code as it develops. Issues and suggestions are welcome.
+
 ## License
 
 MIT
