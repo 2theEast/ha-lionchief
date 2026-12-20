@@ -1,0 +1,19 @@
+{
+  "domain": "lionchief",
+  "name": "Lionel LionChief",
+  "bluetooth": [
+    {
+      "service_uuid": "e20a39f4-73f5-4bc4-a12f-17d1ad07a961",
+      "connectable": true
+    }
+  ],
+  "codeowners": ["@2TheEast"],
+  "config_flow": true,
+  "dependencies": ["bluetooth_adapters"],
+  "documentation": "https://github.com/2TheEast/ha-lionchief",
+  "integration_type": "device",
+  "iot_class": "assumed_state",
+  "issue_tracker": "https://github.com/2TheEast/ha-lionchief/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

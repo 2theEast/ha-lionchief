@@ -1,0 +1,59 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "description": "Pick the engine to add. Power it on first so it is advertising.",
+        "data": {
+          "address": "Engine"
+        }
+      },
+      "bluetooth_confirm": {
+        "description": "Add {name}? Home Assistant will connect to it whenever it powers on, which stops its pairing beep."
+      }
+    },
+    "abort": {
+      "already_configured": "This engine is already added.",
+      "no_devices_found": "No LionChief engine is advertising. Power the engine on, and close the Cab3 app so it is not holding the connection.",
+      "not_supported": "This device is not a LionChief engine."
+    }
+  },
+  "entity": {
+    "button": {
+      "horn": { "name": "Horn" },
+      "announce": { "name": "Announcement" },
+      "stop": { "name": "Stop" }
+    },
+    "number": {
+      "speed": { "name": "Speed" }
+    },
+    "select": {
+      "direction": {
+        "name": "Direction",
+        "state": {
+          "forward": "Forward",
+          "reverse": "Reverse"
+        }
+      }
+    },
+    "switch": {
+      "keep_connected": { "name": "Keep connected" },
+      "bell": { "name": "Bell" },
+      "lights": { "name": "Headlight" }
+    }
+  },
+  "exceptions": {
+    "not_in_range": {
+      "message": "{name} has not been seen over Bluetooth. Power it on and close the Cab3 app."
+    },
+    "connect_failed": {
+      "message": "Could not connect to {name}: {error}"
+    },
+    "not_connected": {
+      "message": "{name} is not connected."
+    },
+    "command_failed": {
+      "message": "Command to {name} failed: {error}"
+    }
+  }
+}

@@ -1,0 +1,139 @@
+"""Setup, auto-connect, controls and release."""
+
+from unittest.mock import patch
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.components.bluetooth import async_get_advertisement_callback
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_ADDRESS, STATE_UNAVAILABLE
+from homeassistant.core import HomeAssistant
+
+from custom_components.lionchief.const import DOMAIN
+
+from .conftest import ADDRESS, NAME, make_service_info
+
+SPEED = "number.lc_0_1_6491_e305_speed"
+DIRECTION = "select.lc_0_1_6491_e305_direction"
+BELL = "switch.lc_0_1_6491_e305_bell"
+LIGHTS = "switch.lc_0_1_6491_e305_headlight"
+KEEP = "switch.lc_0_1_6491_e305_keep_connected"
+HORN = "button.lc_0_1_6491_e305_horn"
+ANNOUNCE = "button.lc_0_1_6491_e305_announcement"
+STOP = "button.lc_0_1_6491_e305_stop"
+
+
+def _writes(client) -> list[str]:
+    return [c.args[1].hex() for c in client.write_gatt_char.call_args_list]
+
+
+async def _setup(hass, options=None) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=NAME,
+        unique_id=ADDRESS,
+        data={CONF_ADDRESS: ADDRESS},
+        options=options or {},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_setup_without_engine(hass: HomeAssistant, enable_bluetooth, mock_establish) -> None:
+    """Setup succeeds with the engine off; controls are unavailable."""
+    entry = await _setup(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    assert hass.states.get(SPEED).state == STATE_UNAVAILABLE
+    assert hass.states.get(KEEP).state == "on"
+    mock_establish.assert_not_called()
+
+
+async def test_auto_connect_and_controls(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """Engine advertising triggers a connect; controls send packets."""
+    await _setup(hass)
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+
+    mock_establish.assert_called_once()
+    assert hass.states.get(SPEED).state == "0"
+    assert hass.states.get(DIRECTION).state == "forward"
+
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": SPEED, "value": 20}, blocking=True
+    )
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": DIRECTION, "option": "reverse"}, blocking=True
+    )
+    await hass.services.async_call("switch", "turn_on", {"entity_id": BELL}, blocking=True)
+    await hass.services.async_call("switch", "turn_off", {"entity_id": LIGHTS}, blocking=True)
+    await hass.services.async_call("button", "press", {"entity_id": ANNOUNCE}, blocking=True)
+    await hass.services.async_call("button", "press", {"entity_id": STOP}, blocking=True)
+    with patch("custom_components.lionchief.train.asyncio.sleep"):
+        await hass.services.async_call("button", "press", {"entity_id": HORN}, blocking=True)
+
+    assert _writes(mock_client) == [
+        "004514a7",  # speed 20
+        "004602b8",  # reverse
+        "004701b8",  # bell on
+        "005100af",  # headlight off
+        "004d0000b3",  # announcement
+        "004500bb",  # stop
+        "004801b7",  # horn on
+        "004800b8",  # horn off
+    ]
+    assert hass.states.get(SPEED).state == "0"
+    assert hass.states.get(DIRECTION).state == "reverse"
+    assert hass.states.get(BELL).state == "on"
+    assert hass.states.get(LIGHTS).state == "off"
+
+
+async def test_release_and_reclaim(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """Turning Keep connected off releases the engine and stops auto-connect."""
+    entry = await _setup(hass)
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+
+    await hass.services.async_call("switch", "turn_off", {"entity_id": KEEP}, blocking=True)
+    assert _writes(mock_client)[-1] == "004b0000b5"
+    mock_client.disconnect.assert_awaited()
+    assert entry.options["keep_connected"] is False
+    assert hass.states.get(SPEED).state == STATE_UNAVAILABLE
+
+    # Engine keeps advertising; HA leaves it for the phone.
+    mock_establish.reset_mock()
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    mock_establish.assert_not_called()
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": KEEP}, blocking=True)
+    mock_establish.assert_called_once()
+    assert entry.options["keep_connected"] is True
+
+
+async def test_saved_release_survives_restart(
+    hass: HomeAssistant, enable_bluetooth, mock_establish
+) -> None:
+    """A released engine stays released after a reload."""
+    await _setup(hass, options={"keep_connected": False})
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    mock_establish.assert_not_called()
+    assert hass.states.get(KEEP).state == "off"
+
+
+async def test_unload_disconnects(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """Unloading hands the engine back."""
+    entry = await _setup(hass)
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    mock_client.disconnect.assert_awaited()

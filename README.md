@@ -1,0 +1,51 @@
+# Lionel LionChief for Home Assistant
+
+Local Bluetooth control of Lionel LionChief Bluetooth engines (the ones that pair with the LionChief or Cab3 app). No cloud, no app, no command base.
+
+Home Assistant connects to the engine as soon as it powers on, which also stops the engine's pairing beep.
+
+## What you get
+
+| Entity | Type | What it does |
+|---|---|---|
+| Speed | number (0–31) | Throttle, in the engine's own steps |
+| Direction | select | Forward / Reverse |
+| Bell | switch | Bell ringing on or off |
+| Headlight | switch | Headlight on or off |
+| Horn | button | 1.5 s horn or whistle blast |
+| Announcement | button | Random conductor announcement |
+| Stop | button | Speed to 0 |
+| Keep connected | switch (config) | On: HA holds the engine and reconnects on power-up. Off: HA lets go so the Cab3 app can pair |
+
+The engine sends nothing back, so the states shown are what Home Assistant last sent. They reset to stopped/forward each time the engine connects, because the engine itself starts that way.
+
+## Requirements
+
+- Home Assistant with working Bluetooth: a local adapter or an ESPHome Bluetooth proxy within range of the track.
+- A LionChief, LionChief+ or FlyerChief engine with Bluetooth.
+
+## Install
+
+HACS → three-dot menu → Custom repositories → add this repo's URL, category Integration → install **Lionel LionChief** → restart Home Assistant.
+
+Or copy `custom_components/lionchief` into your `config/custom_components` folder and restart.
+
+## Add the engine
+
+Power the engine on and close the Cab3 app. Home Assistant shows it under **Settings → Devices & services → Discovered**. Select **Add**.
+
+If it does not show up: **Add integration → Lionel LionChief**, then pick it from the list.
+
+## Using the phone app too
+
+The engine takes one Bluetooth connection at a time. Turn **Keep connected** off to hand it to the Cab3 app; turn it back on to take it back.
+
+## Protocol
+
+Commands go to characteristic `08590f7e-db05-467e-8757-72f6faeb13d4` as `00 <cmd> <args> <checksum>`, where the checksum makes command + args + checksum sum to 0 mod 256. Protocol details from [Property404/lionchief-controller](https://github.com/Property404/lionchief-controller) and [thetestgame/pyLionChief](https://github.com/thetestgame/pyLionChief), both MIT.
+
+Not affiliated with Lionel.
+
+## License
+
+MIT

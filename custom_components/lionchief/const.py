@@ -1,0 +1,32 @@
+"""Constants for the Lionel LionChief integration."""
+
+from __future__ import annotations
+
+DOMAIN = "lionchief"
+
+SERVICE_UUID = "e20a39f4-73f5-4bc4-a12f-17d1ad07a961"
+WRITE_CHAR_UUID = "08590f7e-db05-467e-8757-72f6faeb13d4"
+
+MANUFACTURER = "Lionel"
+DEFAULT_MODEL = "LionChief Bluetooth engine"
+
+# Speed steps the engine accepts (0x00 to 0x1F).
+MAX_SPEED = 31
+
+# How long the horn button holds the horn.
+HORN_BLAST_SECONDS = 1.5
+
+DIRECTION_FORWARD = "forward"
+DIRECTION_REVERSE = "reverse"
+DIRECTIONS = [DIRECTION_FORWARD, DIRECTION_REVERSE]
+
+# Command bytes (see README for sources).
+CMD_EFFECT_VOLUME = 0x44
+CMD_SPEED = 0x45
+CMD_DIRECTION = 0x46
+CMD_BELL = 0x47
+CMD_HORN = 0x48
+CMD_DISCONNECT = 0x4B
+CMD_SPEECH = 0x4D
+CMD_SMOKE = 0x50
+CMD_LIGHTS = 0x51
