@@ -13,7 +13,8 @@ Home Assistant connects to the engine as soon as it powers on, which also stops 
 | Bell | switch | Bell ringing on or off |
 | Headlight | switch | Headlight on or off |
 | Horn | button | 1.5 s horn or whistle blast |
-| Announcement | button | Random conductor announcement |
+| Announcement | button | Conductor announcement |
+| Announcement number | number (config) | Which saying the button plays; 0 is random. See [docs/SOUNDS.md](docs/SOUNDS.md) |
 | Stop | button | Speed to 0 |
 | Keep connected | switch (config) | On: HA holds the engine and reconnects on power-up. Off: HA lets go so the Cab3 app can pair |
 
