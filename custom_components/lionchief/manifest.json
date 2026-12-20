@@ -7,13 +7,17 @@
       "connectable": true
     }
   ],
-  "codeowners": ["@2theEast"],
+  "codeowners": [
+    "@2theEast"
+  ],
   "config_flow": true,
-  "dependencies": ["bluetooth_adapters"],
+  "dependencies": [
+    "bluetooth_adapters"
+  ],
   "documentation": "https://github.com/2theEast/ha-lionchief",
   "integration_type": "device",
   "iot_class": "assumed_state",
   "issue_tracker": "https://github.com/2theEast/ha-lionchief/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.1.1"
 }

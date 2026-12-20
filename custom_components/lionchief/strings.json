@@ -20,12 +20,20 @@
   },
   "entity": {
     "button": {
-      "horn": { "name": "Horn" },
-      "announce": { "name": "Announcement" },
-      "stop": { "name": "Stop" }
+      "horn": {
+        "name": "Horn"
+      },
+      "announce": {
+        "name": "Announcement"
+      },
+      "stop": {
+        "name": "Stop"
+      }
     },
     "number": {
-      "speed": { "name": "Speed" }
+      "speed": {
+        "name": "Speed"
+      }
     },
     "select": {
       "direction": {
@@ -37,9 +45,15 @@
       }
     },
     "switch": {
-      "keep_connected": { "name": "Keep connected" },
-      "bell": { "name": "Bell" },
-      "lights": { "name": "Headlight" }
+      "keep_connected": {
+        "name": "Keep connected"
+      },
+      "bell": {
+        "name": "Bell"
+      },
+      "lights": {
+        "name": "Headlight"
+      }
     }
   },
   "exceptions": {
@@ -54,6 +68,9 @@
     },
     "command_failed": {
       "message": "Command to {name} failed: {error}"
+    },
+    "no_command_channel": {
+      "message": "{name} connected but has no command channel. Power-cycle the engine and try again."
     }
   }
 }

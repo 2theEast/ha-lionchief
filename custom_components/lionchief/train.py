@@ -7,6 +7,7 @@ from collections.abc import Callable
 import logging
 
 from bleak import BleakClient
+from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from bleak.exc import BleakError
 from bleak_retry_connector import (
@@ -29,6 +30,7 @@ from .const import (
     DIRECTION_REVERSE,
     DOMAIN,
     MAX_SPEED,
+    SERVICE_UUID,
     WRITE_CHAR_UUID,
 )
 
@@ -74,6 +76,7 @@ class LionChiefTrain:
         self._write_lock = asyncio.Lock()
         self._listeners: list[Callable[[], None]] = []
         self._expected_disconnect = False
+        self._write_char: BleakGATTCharacteristic | str = WRITE_CHAR_UUID
 
         self.speed = 0
         self.direction = DIRECTION_FORWARD
@@ -141,6 +144,27 @@ class LionChiefTrain:
                     translation_key="connect_failed",
                     translation_placeholders={"name": self.name, "error": str(err)},
                 ) from err
+            write_char = self._resolve_write_char(client)
+            if write_char is None:
+                # Possibly a stale or partial service cache: drop it and retry next time.
+                _LOGGER.warning(
+                    "%s: no writable command characteristic found; clearing the "
+                    "service cache. Services seen: %s",
+                    self.name,
+                    self._describe_services(client),
+                )
+                try:
+                    await client.clear_cache()
+                except (BleakError, AttributeError) as err:
+                    _LOGGER.debug("Clearing cache failed: %s", err)
+                self._expected_disconnect = True
+                await client.disconnect()
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="no_command_channel",
+                    translation_placeholders={"name": self.name},
+                )
+            self._write_char = write_char
             self._client = client
             self._expected_disconnect = False
             # A freshly connected engine is stopped and facing forward.
@@ -161,7 +185,7 @@ class LionChiefTrain:
             try:
                 async with self._write_lock:
                     await client.write_gatt_char(
-                        WRITE_CHAR_UUID, build_command(CMD_DISCONNECT, 0, 0)
+                        self._write_char, build_command(CMD_DISCONNECT, 0, 0)
                     )
             except BleakError as err:
                 _LOGGER.debug("Disconnect command to %s failed: %s", self.name, err)
@@ -171,6 +195,36 @@ class LionChiefTrain:
                 _LOGGER.debug("Disconnect from %s failed: %s", self.name, err)
         self._client = None
         self._notify()
+
+    @staticmethod
+    def _describe_services(client: BleakClient) -> str:
+        parts = []
+        for service in client.services:
+            chars = ", ".join(
+                f"{c.uuid}[{'/'.join(c.properties)}]" for c in service.characteristics
+            )
+            parts.append(f"{service.uuid}: {chars}")
+        return " | ".join(parts) or "none"
+
+    def _resolve_write_char(self, client: BleakClient) -> BleakGATTCharacteristic | None:
+        """Find the command characteristic.
+
+        Prefer the published UUID; otherwise take the first writable
+        characteristic in the LionChief service.
+        """
+        _LOGGER.debug("%s services: %s", self.name, self._describe_services(client))
+        if char := client.services.get_characteristic(WRITE_CHAR_UUID):
+            return char
+        service = client.services.get_service(SERVICE_UUID)
+        if service is None:
+            return None
+        for char in service.characteristics:
+            if {"write", "write-without-response"} & set(char.properties):
+                _LOGGER.info(
+                    "%s: using command characteristic %s", self.name, char.uuid
+                )
+                return char
+        return None
 
     def _on_disconnected(self, client: BleakClient) -> None:
         """Bleak callback: runs when the link drops for any reason."""
@@ -197,7 +251,7 @@ class LionChiefTrain:
         _LOGGER.debug("%s <- %s", self.name, packet.hex())
         try:
             async with self._write_lock:
-                await client.write_gatt_char(WRITE_CHAR_UUID, packet)
+                await client.write_gatt_char(self._write_char, packet)
         except BleakError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,

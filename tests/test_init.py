@@ -137,3 +137,34 @@ async def test_unload_disconnects(
     await hass.async_block_till_done()
     assert await hass.config_entries.async_unload(entry.entry_id)
     mock_client.disconnect.assert_awaited()
+
+
+async def test_finds_other_command_characteristic(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """An engine with a different command UUID still works."""
+    from unittest.mock import MagicMock
+
+    other = MagicMock(uuid="11111111-2222-3333-4444-555555555555", properties=["read", "write-without-response"])
+    notify = MagicMock(uuid="aaaaaaaa-2222-3333-4444-555555555555", properties=["notify"])
+    mock_client.services.get_characteristic.return_value = None
+    mock_client.services.get_service.return_value.characteristics = [notify, other]
+    await _setup(hass)
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    await hass.services.async_call("button", "press", {"entity_id": ANNOUNCE}, blocking=True)
+    assert mock_client.write_gatt_char.call_args.args[0] is other
+
+
+async def test_no_command_characteristic_clears_cache(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """No usable characteristic: clear the cache and disconnect."""
+    mock_client.services.get_characteristic.return_value = None
+    mock_client.services.get_service.return_value = None
+    await _setup(hass)
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    mock_client.clear_cache.assert_awaited()
+    mock_client.disconnect.assert_awaited()
+    assert hass.states.get(SPEED).state == STATE_UNAVAILABLE
