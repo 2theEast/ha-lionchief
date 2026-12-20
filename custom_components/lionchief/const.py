@@ -37,3 +37,8 @@ RECONNECT_WINDOW_SECONDS = 180
 
 # Highest announcement number offered (0 = random). See docs/SOUNDS.md.
 MAX_ANNOUNCEMENT_LINE = 20
+
+# Momentum: seconds to go from stopped to full speed (and back).
+MOMENTUM_OFF = "off"
+MOMENTUM_SECONDS = {"off": 0, "low": 5, "medium": 10, "high": 20}
+MOMENTUM_LEVELS = list(MOMENTUM_SECONDS)

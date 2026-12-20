@@ -15,7 +15,8 @@ Home Assistant connects to the engine as soon as it powers on, which also stops 
 | Horn | button | 1.5 s horn or whistle blast |
 | Announcement | button | Conductor announcement |
 | Announcement number | number (config) | Which saying the button plays; 0 is random. See [docs/SOUNDS.md](docs/SOUNDS.md) |
-| Stop | button | Speed to 0 |
+| Stop | button | Speed to 0 at once (ignores momentum) |
+| Momentum | select (config) | Off / Low / Medium / High: about 0, 5, 10 or 20 s from stopped to full speed. HA eases the speed one step at a time |
 | Keep connected | switch (config) | On: HA holds the engine and reconnects on power-up. Off: HA lets go so the Cab3 app can pair |
 
 The engine sends nothing back, so the states shown are what Home Assistant last sent. They reset to stopped/forward each time the engine connects, because the engine itself starts that way.

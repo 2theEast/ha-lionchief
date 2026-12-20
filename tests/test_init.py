@@ -231,3 +231,36 @@ async def test_announcement_line(
     await hass.services.async_call("number", "set_value", {"entity_id": line, "value": 3}, blocking=True)
     await hass.services.async_call("button", "press", {"entity_id": ANNOUNCE}, blocking=True)
     assert _writes(mock_client)[-1] == "004d0300b0"
+
+
+async def test_momentum_eases_speed(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """With momentum on, speed steps one at a time; Stop is immediate."""
+    momentum = "select.lc_0_1_6491_e305_momentum"
+    await _setup(hass)
+    assert hass.states.get(momentum).state == "off"
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    await hass.services.async_call("select", "select_option", {"entity_id": momentum, "option": "medium"}, blocking=True)
+
+    with patch("custom_components.lionchief.train.asyncio.sleep"):
+        await hass.services.async_call("number", "set_value", {"entity_id": SPEED, "value": 4}, blocking=True)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert _writes(mock_client) == ["004501ba", "004502b9", "004503b8", "004504b7"]
+    assert hass.states.get(SPEED).state == "4"
+
+    mock_client.write_gatt_char.reset_mock()
+    await hass.services.async_call("button", "press", {"entity_id": STOP}, blocking=True)
+    assert _writes(mock_client) == ["004500bb"]
+
+
+async def test_momentum_off_is_immediate(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """Default: one packet straight to the new speed."""
+    await _setup(hass)
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    await hass.services.async_call("number", "set_value", {"entity_id": SPEED, "value": 16}, blocking=True)
+    assert _writes(mock_client) == ["004510ab"]

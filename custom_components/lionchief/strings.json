@@ -45,6 +45,15 @@
           "forward": "Forward",
           "reverse": "Reverse"
         }
+      },
+      "momentum": {
+        "name": "Momentum",
+        "state": {
+          "off": "Off",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        }
       }
     },
     "switch": {

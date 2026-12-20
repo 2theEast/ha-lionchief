@@ -27,7 +27,7 @@ BUTTONS: tuple[LionChiefButtonDescription, ...] = (
         key="horn", press_fn=lambda t: t.async_horn(HORN_BLAST_SECONDS)
     ),
     LionChiefButtonDescription(key="announce", press_fn=lambda t: t.async_announce()),
-    LionChiefButtonDescription(key="stop", press_fn=lambda t: t.async_set_speed(0)),
+    LionChiefButtonDescription(key="stop", press_fn=lambda t: t.async_stop()),
 )
 
 

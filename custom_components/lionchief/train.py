@@ -32,6 +32,8 @@ from .const import (
     DOMAIN,
     MAX_ANNOUNCEMENT_LINE,
     MAX_SPEED,
+    MOMENTUM_OFF,
+    MOMENTUM_SECONDS,
     RECONNECT_INTERVAL_SECONDS,
     RECONNECT_WINDOW_SECONDS,
     SERVICE_UUID,
@@ -82,6 +84,7 @@ class LionChiefTrain:
         self._expected_disconnect = False
         self._write_char: BleakGATTCharacteristic | str = WRITE_CHAR_UUID
         self._reconnect_task: asyncio.Task | None = None
+        self._ramp_task: asyncio.Task | None = None
 
         self.speed = 0
         self.direction = DIRECTION_FORWARD
@@ -89,6 +92,8 @@ class LionChiefTrain:
         self.lights = True
         # Which saying the Announcement button plays; 0 = engine picks at random.
         self.announcement_line = 0
+        self.momentum = MOMENTUM_OFF
+        self.target_speed = 0
 
     # ----- state listeners -------------------------------------------------
 
@@ -185,6 +190,7 @@ class LionChiefTrain:
 
     async def async_disconnect(self) -> None:
         """Release the engine so another controller (the Cab3 app) can pair."""
+        self._cancel_ramp()
         if self._reconnect_task is not None and not self._reconnect_task.done():
             self._reconnect_task.cancel()
         client = self._client
@@ -327,11 +333,50 @@ class LionChiefTrain:
             ) from err
 
     async def async_set_speed(self, speed: int) -> None:
-        """Set throttle, 0 to 31."""
+        """Set throttle, 0 to 31, easing there if momentum is on.
+
+        With momentum the change runs in the background and this returns at
+        once; the Speed entity follows each step.
+        """
         speed = max(0, min(MAX_SPEED, int(speed)))
+        self._cancel_ramp()
+        self.target_speed = speed
+        seconds = MOMENTUM_SECONDS.get(self.momentum, 0)
+        if seconds <= 0 or speed == self.speed:
+            await self._async_send_speed(speed)
+            return
+        if not self.connected:
+            await self.async_connect()
+        self._ramp_task = self.hass.async_create_background_task(
+            self._async_ramp(speed, seconds / MAX_SPEED),
+            f"lionchief_ramp_{self.address}",
+        )
+
+    async def async_stop(self) -> None:
+        """Stop at once, ignoring momentum."""
+        self._cancel_ramp()
+        self.target_speed = 0
+        await self._async_send_speed(0)
+
+    async def _async_send_speed(self, speed: int) -> None:
         await self._async_send(CMD_SPEED, speed)
         self.speed = speed
         self._notify()
+
+    async def _async_ramp(self, target: int, step_seconds: float) -> None:
+        try:
+            while self.speed != target:
+                step = 1 if target > self.speed else -1
+                await self._async_send_speed(self.speed + step)
+                if self.speed != target:
+                    await asyncio.sleep(step_seconds)
+        except HomeAssistantError as err:
+            _LOGGER.debug("%s: momentum ramp stopped: %s", self.name, err)
+
+    def _cancel_ramp(self) -> None:
+        if self._ramp_task is not None and not self._ramp_task.done():
+            self._ramp_task.cancel()
+        self._ramp_task = None
 
     async def async_set_direction(self, direction: str) -> None:
         """Set forward or reverse."""
