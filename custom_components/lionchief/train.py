@@ -30,6 +30,7 @@ from .const import (
     DIRECTION_FORWARD,
     DIRECTION_REVERSE,
     DOMAIN,
+    MAX_ANNOUNCEMENT_LINE,
     MAX_SPEED,
     RECONNECT_INTERVAL_SECONDS,
     RECONNECT_WINDOW_SECONDS,
@@ -86,6 +87,8 @@ class LionChiefTrain:
         self.direction = DIRECTION_FORWARD
         self.bell = False
         self.lights = True
+        # Which saying the Announcement button plays; 0 = engine picks at random.
+        self.announcement_line = 0
 
     # ----- state listeners -------------------------------------------------
 
@@ -357,6 +360,8 @@ class LionChiefTrain:
         finally:
             await self._async_send(CMD_HORN, 0)
 
-    async def async_announce(self) -> None:
-        """Play a random announcement."""
-        await self._async_send(CMD_SPEECH, 0, 0)
+    async def async_announce(self, line: int | None = None) -> None:
+        """Play an announcement: 0 is random, 1 and up pick a specific saying."""
+        if line is None:
+            line = self.announcement_line
+        await self._async_send(CMD_SPEECH, max(0, min(MAX_ANNOUNCEMENT_LINE, int(line))), 0)

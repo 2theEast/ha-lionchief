@@ -33,6 +33,9 @@
     "number": {
       "speed": {
         "name": "Speed"
+      },
+      "announcement_line": {
+        "name": "Announcement number"
       }
     },
     "select": {

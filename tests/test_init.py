@@ -217,3 +217,17 @@ async def test_no_reconnect_after_release(
         on_drop(mock_client)
         await hass.async_block_till_done(wait_background_tasks=True)
     assert mock_establish.call_count == 1
+
+
+async def test_announcement_line(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """The chosen announcement number is sent; 0 stays random."""
+    await _setup(hass)
+    line = "number.lc_0_1_6491_e305_announcement_number"
+    assert hass.states.get(line).state == "0"
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    await hass.services.async_call("number", "set_value", {"entity_id": line, "value": 3}, blocking=True)
+    await hass.services.async_call("button", "press", {"entity_id": ANNOUNCE}, blocking=True)
+    assert _writes(mock_client)[-1] == "004d0300b0"

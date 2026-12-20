@@ -34,3 +34,6 @@ CMD_LIGHTS = 0x51
 # After an unexpected drop, retry this often, for this long.
 RECONNECT_INTERVAL_SECONDS = 5
 RECONNECT_WINDOW_SECONDS = 180
+
+# Highest announcement number offered (0 = random). See docs/SOUNDS.md.
+MAX_ANNOUNCEMENT_LINE = 20
