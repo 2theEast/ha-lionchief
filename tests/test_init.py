@@ -168,3 +168,52 @@ async def test_no_command_characteristic_clears_cache(
     mock_client.clear_cache.assert_awaited()
     mock_client.disconnect.assert_awaited()
     assert hass.states.get(SPEED).state == STATE_UNAVAILABLE
+
+
+async def test_subscribes_to_status(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """The status characteristic is subscribed on connect."""
+    await _setup(hass)
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    mock_client.start_notify.assert_awaited_once()
+    assert "notify" in mock_client.start_notify.call_args.args[0].properties
+
+
+async def test_reconnects_after_drop(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """An unexpected drop is retried without a new advertisement."""
+    await _setup(hass)
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    assert mock_establish.call_count == 1
+    on_drop = mock_establish.call_args.kwargs["disconnected_callback"]
+
+    with (
+        patch("custom_components.lionchief.train.RECONNECT_INTERVAL_SECONDS", 0),
+        patch(
+            "custom_components.lionchief.train.bluetooth.async_ble_device_from_address",
+            return_value=make_service_info().device,
+        ),
+    ):
+        on_drop(mock_client)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert hass.states.get(SPEED).state == "0"  # back to available
+    assert mock_establish.call_count == 2
+
+
+async def test_no_reconnect_after_release(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """A drop caused by Release does not reconnect."""
+    await _setup(hass)
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    on_drop = mock_establish.call_args.kwargs["disconnected_callback"]
+    await hass.services.async_call("switch", "turn_off", {"entity_id": KEEP}, blocking=True)
+    with patch("custom_components.lionchief.train.RECONNECT_INTERVAL_SECONDS", 0):
+        on_drop(mock_client)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert mock_establish.call_count == 1

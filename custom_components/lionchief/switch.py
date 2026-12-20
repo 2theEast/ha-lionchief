@@ -7,6 +7,7 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import LionChiefConfigEntry, async_set_keep_connected
@@ -63,7 +64,11 @@ class KeepConnectedSwitch(LionChiefEntity, SwitchEntity):
         """Hold the engine; connect now if it is advertising."""
         async_set_keep_connected(self.hass, self._entry, True)
         self.async_write_ha_state()
-        await self.train.async_connect()
+        try:
+            await self.train.async_connect()
+        except HomeAssistantError:
+            self.train.async_start_reconnect()
+            raise
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Release the engine for the phone app."""

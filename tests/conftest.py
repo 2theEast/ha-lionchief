@@ -61,8 +61,10 @@ def mock_client():
     client.write_gatt_char = AsyncMock()
     client.disconnect = AsyncMock()
     client.clear_cache = AsyncMock()
+    client.start_notify = AsyncMock()
+    status = MagicMock(uuid="08590f7e-db05-467e-8757-72f6faeb14d3", properties=["read", "notify"])
     char = MagicMock(uuid="08590f7e-db05-467e-8757-72f6faeb13d4", properties=["write"])
-    service = MagicMock(uuid=SERVICE_UUID, characteristics=[char])
+    service = MagicMock(uuid=SERVICE_UUID, characteristics=[status, char])
     client.services = MagicMock()
     client.services.__iter__.return_value = [service]
     client.services.get_characteristic.return_value = char

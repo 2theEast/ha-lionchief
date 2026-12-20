@@ -30,3 +30,7 @@ CMD_DISCONNECT = 0x4B
 CMD_SPEECH = 0x4D
 CMD_SMOKE = 0x50
 CMD_LIGHTS = 0x51
+
+# After an unexpected drop, retry this often, for this long.
+RECONNECT_INTERVAL_SECONDS = 5
+RECONNECT_WINDOW_SECONDS = 180

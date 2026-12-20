@@ -15,6 +15,7 @@ from bleak_retry_connector import (
     establish_connection,
 )
 
+from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 
@@ -30,6 +31,8 @@ from .const import (
     DIRECTION_REVERSE,
     DOMAIN,
     MAX_SPEED,
+    RECONNECT_INTERVAL_SECONDS,
+    RECONNECT_WINDOW_SECONDS,
     SERVICE_UUID,
     WRITE_CHAR_UUID,
 )
@@ -77,6 +80,7 @@ class LionChiefTrain:
         self._listeners: list[Callable[[], None]] = []
         self._expected_disconnect = False
         self._write_char: BleakGATTCharacteristic | str = WRITE_CHAR_UUID
+        self._reconnect_task: asyncio.Task | None = None
 
         self.speed = 0
         self.direction = DIRECTION_FORWARD
@@ -167,6 +171,7 @@ class LionChiefTrain:
             self._write_char = write_char
             self._client = client
             self._expected_disconnect = False
+            await self._async_subscribe_status(client)
             # A freshly connected engine is stopped and facing forward.
             self.speed = 0
             self.direction = DIRECTION_FORWARD
@@ -177,6 +182,8 @@ class LionChiefTrain:
 
     async def async_disconnect(self) -> None:
         """Release the engine so another controller (the Cab3 app) can pair."""
+        if self._reconnect_task is not None and not self._reconnect_task.done():
+            self._reconnect_task.cancel()
         client = self._client
         if client is None:
             return
@@ -226,14 +233,71 @@ class LionChiefTrain:
                 return char
         return None
 
+    async def _async_subscribe_status(self, client: BleakClient) -> None:
+        """Subscribe to the engine's status characteristic, as the Lionel app does."""
+        service = client.services.get_service(SERVICE_UUID)
+        if service is None:
+            return
+        for char in service.characteristics:
+            if "notify" in char.properties:
+                try:
+                    await client.start_notify(char, self._on_status)
+                    _LOGGER.debug("%s: subscribed to status %s", self.name, char.uuid)
+                except (BleakError, TimeoutError) as err:
+                    _LOGGER.debug("%s: status subscribe failed: %s", self.name, err)
+                return
+
+    def _on_status(self, _char: BleakGATTCharacteristic, data: bytearray) -> None:
+        _LOGGER.debug("%s -> %s", self.name, bytes(data).hex())
+
     def _on_disconnected(self, client: BleakClient) -> None:
         """Bleak callback: runs when the link drops for any reason."""
         if client is not self._client:
             return
-        if not self._expected_disconnect:
-            _LOGGER.info("%s disconnected (power off or out of range)", self.name)
         self._client = None
-        self.hass.loop.call_soon_threadsafe(self._notify)
+        expected = self._expected_disconnect
+        if not expected:
+            _LOGGER.info("%s disconnected (power off or out of range)", self.name)
+        self.hass.loop.call_soon_threadsafe(self._after_disconnect, expected)
+
+    @callback
+    def _after_disconnect(self, expected: bool) -> None:
+        self._notify()
+        if not expected and self.keep_connected:
+            self.async_start_reconnect()
+
+    @callback
+    def async_start_reconnect(self) -> None:
+        """Keep trying to connect for a while.
+
+        After a dropped link the engine re-advertises with the same data,
+        which Home Assistant does not pass on as a new advertisement, so the
+        normal discovery path never fires. Retry directly instead.
+        """
+        if self._reconnect_task is not None and not self._reconnect_task.done():
+            return
+        self._reconnect_task = self.hass.async_create_background_task(
+            self._async_reconnect_loop(), f"lionchief_reconnect_{self.address}"
+        )
+
+    async def _async_reconnect_loop(self) -> None:
+        deadline = self.hass.loop.time() + RECONNECT_WINDOW_SECONDS
+        while (
+            self.keep_connected
+            and not self.connected
+            and self.hass.loop.time() < deadline
+        ):
+            await asyncio.sleep(RECONNECT_INTERVAL_SECONDS)
+            if not self.keep_connected or self.connected:
+                return
+            if ble_device := bluetooth.async_ble_device_from_address(
+                self.hass, self.address, connectable=True
+            ):
+                self._ble_device = ble_device
+            try:
+                await self.async_connect()
+            except HomeAssistantError as err:
+                _LOGGER.debug("%s: reconnect attempt failed: %s", self.name, err)
 
     # ----- commands --------------------------------------------------------
 
