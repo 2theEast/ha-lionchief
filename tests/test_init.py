@@ -2,15 +2,20 @@
 
 from unittest.mock import patch
 
+from bleak.exc import BleakError
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    mock_restore_cache_with_extra_data,
+)
 
 from homeassistant.components.bluetooth import async_get_advertisement_callback
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_ADDRESS, STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 
 from custom_components.lionchief.const import DOMAIN
+from custom_components.lionchief.train import volume_level
 
 from .conftest import ADDRESS, NAME, make_service_info
 
@@ -264,3 +269,95 @@ async def test_momentum_off_is_immediate(
     await hass.async_block_till_done()
     await hass.services.async_call("number", "set_value", {"entity_id": SPEED, "value": 16}, blocking=True)
     assert _writes(mock_client) == ["004510ab"]
+
+
+VOLUME = "number.lc_0_1_6491_e305_volume"
+
+
+async def _set_volume(hass: HomeAssistant, value: int) -> None:
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": VOLUME, "value": value}, blocking=True
+    )
+
+
+async def test_volume_unset_leaves_engine_alone(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """Until a volume is chosen, connecting sends nothing."""
+    await _setup(hass)
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    assert hass.states.get(VOLUME).state == "unknown"
+    assert _writes(mock_client) == []
+
+
+async def test_volume_set_while_off_is_sent_on_connect(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """Setting volume does not wake the engine; the next connect applies it."""
+    await _setup(hass)
+    await _set_volume(hass, 35)
+    assert hass.states.get(VOLUME).state == "35"
+    mock_establish.assert_not_called()
+
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    assert _writes(mock_client) == ["004c02b2"]
+
+
+async def test_volume_set_while_connected(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """A live change is sent at once."""
+    await _setup(hass)
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    await _set_volume(hass, 100)
+    await _set_volume(hass, 0)
+    assert _writes(mock_client) == ["004c07ad", "004c00b4"]
+
+
+async def test_volume_failure_does_not_block_connect(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """If the engine refuses the volume command, the controls still work."""
+    await _setup(hass)
+    await _set_volume(hass, 35)
+    mock_client.write_gatt_char.side_effect = BleakError("nope")
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    assert hass.states.get(SPEED).state == "0"
+
+
+async def test_volume_restored(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """The volume survives a Home Assistant restart."""
+    mock_restore_cache_with_extra_data(
+        hass,
+        [
+            (
+                State(VOLUME, "35"),
+                {
+                    "native_max_value": 100,
+                    "native_min_value": 0,
+                    "native_step": 1,
+                    "native_unit_of_measurement": "%",
+                    "native_value": 35,
+                },
+            )
+        ],
+    )
+    await _setup(hass)
+    assert hass.states.get(VOLUME).state == "35"
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+    assert _writes(mock_client) == ["004c02b2"]
+
+
+@pytest.mark.parametrize(
+    ("percent", "level"), [(0, 0), (1, 1), (35, 2), (50, 4), (100, 7)]
+)
+def test_volume_level(percent: int, level: int) -> None:
+    """Percent maps to the engine's 0-7 steps."""
+    assert volume_level(percent) == level

@@ -25,6 +25,7 @@ from .const import (
     CMD_DISCONNECT,
     CMD_HORN,
     CMD_LIGHTS,
+    CMD_MASTER_VOLUME,
     CMD_SPEECH,
     CMD_SPEED,
     DIRECTION_FORWARD,
@@ -32,6 +33,7 @@ from .const import (
     DOMAIN,
     MAX_ANNOUNCEMENT_LINE,
     MAX_SPEED,
+    MAX_VOLUME_LEVEL,
     MOMENTUM_OFF,
     MOMENTUM_SECONDS,
     RECONNECT_INTERVAL_SECONDS,
@@ -53,6 +55,16 @@ def build_command(command: int, *args: int) -> bytes:
         raise ValueError(f"Byte out of range in {values}")
     checksum = (-sum(values)) & 0xFF
     return bytes([0x00, *values, checksum])
+
+
+def volume_level(percent: float) -> int:
+    """Convert 0-100 % to the engine's 0-7 steps.
+
+    Anything above 0 % stays audible: it never rounds down to silent.
+    """
+    if percent <= 0:
+        return 0
+    return max(1, min(MAX_VOLUME_LEVEL, round(percent * MAX_VOLUME_LEVEL / 100)))
 
 
 class LionChiefTrain:
@@ -92,6 +104,8 @@ class LionChiefTrain:
         self.lights = True
         # Which saying the Announcement button plays; 0 = engine picks at random.
         self.announcement_line = 0
+        # Overall volume in %. None = never set, so the engine keeps its own.
+        self.volume: int | None = None
         self.momentum = MOMENTUM_OFF
         self.target_speed = 0
 
@@ -186,6 +200,7 @@ class LionChiefTrain:
             self.bell = False
             self.lights = True
             _LOGGER.info("Connected to %s", self.name)
+        await self._async_apply_volume()
         self._notify()
 
     async def async_disconnect(self) -> None:
@@ -396,6 +411,26 @@ class LionChiefTrain:
         await self._async_send(CMD_LIGHTS, 1 if on else 0)
         self.lights = on
         self._notify()
+
+    async def async_set_volume(self, percent: int) -> None:
+        """Set the overall volume, 0 to 100 %.
+
+        With the engine off this only stores the value; it is sent on the
+        next connect.
+        """
+        self.volume = max(0, min(100, int(percent)))
+        if self.connected:
+            await self._async_send(CMD_MASTER_VOLUME, volume_level(self.volume))
+        self._notify()
+
+    async def _async_apply_volume(self) -> None:
+        """Send the stored volume to a freshly connected engine."""
+        if self.volume is None or not self.connected:
+            return
+        try:
+            await self._async_send(CMD_MASTER_VOLUME, volume_level(self.volume))
+        except HomeAssistantError as err:
+            _LOGGER.warning("%s: could not set the volume: %s", self.name, err)
 
     async def async_horn(self, seconds: float) -> None:
         """Blow the horn or whistle for a set time."""

@@ -36,6 +36,9 @@
       },
       "announcement_line": {
         "name": "Announcement number"
+      },
+      "volume": {
+        "name": "Volume"
       }
     },
     "select": {

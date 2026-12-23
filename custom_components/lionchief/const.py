@@ -13,6 +13,9 @@ DEFAULT_MODEL = "LionChief Bluetooth engine"
 # Speed steps the engine accepts (0x00 to 0x1F).
 MAX_SPEED = 31
 
+# Overall volume steps the engine accepts (0x00 to 0x07).
+MAX_VOLUME_LEVEL = 7
+
 # How long the horn button holds the horn.
 HORN_BLAST_SECONDS = 1.5
 
@@ -27,6 +30,7 @@ CMD_DIRECTION = 0x46
 CMD_BELL = 0x47
 CMD_HORN = 0x48
 CMD_DISCONNECT = 0x4B
+CMD_MASTER_VOLUME = 0x4C
 CMD_SPEECH = 0x4D
 CMD_SMOKE = 0x50
 CMD_LIGHTS = 0x51
