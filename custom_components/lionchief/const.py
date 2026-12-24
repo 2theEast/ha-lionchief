@@ -16,6 +16,12 @@ MAX_SPEED = 31
 # Overall volume steps the engine accepts (0x00 to 0x07).
 MAX_VOLUME_LEVEL = 7
 
+# Sounds with their own volume, and the id the engine knows each one by.
+SOUND_IDS = {"horn": 0x01, "bell": 0x02, "speech": 0x03, "engine": 0x04}
+# Sounds whose pitch can be shifted, in steps either side of normal.
+PITCH_SOUNDS = ("horn", "bell")
+MAX_PITCH = 2
+
 # How long the horn button holds the horn.
 HORN_BLAST_SECONDS = 1.5
 

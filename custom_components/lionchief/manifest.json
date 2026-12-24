@@ -19,5 +19,5 @@
   "iot_class": "assumed_state",
   "issue_tracker": "https://github.com/2theEast/ha-lionchief/issues",
   "requirements": [],
-  "version": "0.1.5"
+  "version": "0.1.6"
 }

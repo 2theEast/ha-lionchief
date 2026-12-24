@@ -39,6 +39,27 @@
       },
       "volume": {
         "name": "Volume"
+      },
+      "speed_limit": {
+        "name": "Speed limit"
+      },
+      "horn_volume": {
+        "name": "Horn volume"
+      },
+      "bell_volume": {
+        "name": "Bell volume"
+      },
+      "speech_volume": {
+        "name": "Announcement volume"
+      },
+      "engine_volume": {
+        "name": "Engine volume"
+      },
+      "horn_pitch": {
+        "name": "Horn pitch"
+      },
+      "bell_pitch": {
+        "name": "Bell pitch"
       }
     },
     "select": {
@@ -68,6 +89,9 @@
       },
       "lights": {
         "name": "Headlight"
+      },
+      "smoke": {
+        "name": "Smoke"
       }
     }
   },

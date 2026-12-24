@@ -1,14 +1,15 @@
-"""Switches: Keep connected, bell, headlight."""
+"""Switches: Keep connected, bell, headlight, smoke."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.const import EntityCategory
+from homeassistant.const import STATE_OFF, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import LionChiefConfigEntry, async_set_keep_connected
 from .entity import LionChiefEntity
@@ -27,6 +28,7 @@ async def async_setup_entry(
             KeepConnectedSwitch(train, entry),
             BellSwitch(train),
             LightsSwitch(train),
+            SmokeSwitch(train),
         ]
     )
 
@@ -117,3 +119,35 @@ class LightsSwitch(LionChiefEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Headlight off."""
         await self.train.async_set_lights(False)
+
+
+class SmokeSwitch(LionChiefEntity, SwitchEntity, RestoreEntity):
+    """Smoke unit. "Off" is sent again each time the engine connects."""
+
+    def __init__(self, train: LionChiefTrain) -> None:
+        """Set up the switch."""
+        super().__init__(train, "smoke")
+
+    @property
+    def available(self) -> bool:
+        """A setting: usable even when the engine is off."""
+        return True
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the last choice."""
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_state()) and last.state == STATE_OFF:
+            await self.train.async_set_smoke(False)
+
+    @property
+    def is_on(self) -> bool:
+        """Return the chosen smoke state."""
+        return self.train.smoke
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Smoke on."""
+        await self.train.async_set_smoke(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Smoke off."""
+        await self.train.async_set_smoke(False)

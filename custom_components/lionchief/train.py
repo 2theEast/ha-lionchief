@@ -23,15 +23,18 @@ from .const import (
     CMD_BELL,
     CMD_DIRECTION,
     CMD_DISCONNECT,
+    CMD_EFFECT_VOLUME,
     CMD_HORN,
     CMD_LIGHTS,
     CMD_MASTER_VOLUME,
+    CMD_SMOKE,
     CMD_SPEECH,
     CMD_SPEED,
     DIRECTION_FORWARD,
     DIRECTION_REVERSE,
     DOMAIN,
     MAX_ANNOUNCEMENT_LINE,
+    MAX_PITCH,
     MAX_SPEED,
     MAX_VOLUME_LEVEL,
     MOMENTUM_OFF,
@@ -39,6 +42,7 @@ from .const import (
     RECONNECT_INTERVAL_SECONDS,
     RECONNECT_WINDOW_SECONDS,
     SERVICE_UUID,
+    SOUND_IDS,
     WRITE_CHAR_UUID,
 )
 
@@ -106,6 +110,13 @@ class LionChiefTrain:
         self.announcement_line = 0
         # Overall volume in %. None = never set, so the engine keeps its own.
         self.volume: int | None = None
+        # Volume (%) and pitch (-2 to 2) per sound. Missing = never set.
+        self.sound_volumes: dict[str, int] = {}
+        self.sound_pitches: dict[str, int] = {}
+        # Smoke is on when the engine powers up, so only "off" is re-sent.
+        self.smoke = True
+        # Home Assistant never sends a speed above this.
+        self.speed_limit = MAX_SPEED
         self.momentum = MOMENTUM_OFF
         self.target_speed = 0
 
@@ -196,11 +207,12 @@ class LionChiefTrain:
             await self._async_subscribe_status(client)
             # A freshly connected engine is stopped and facing forward.
             self.speed = 0
+            self.target_speed = 0
             self.direction = DIRECTION_FORWARD
             self.bell = False
             self.lights = True
             _LOGGER.info("Connected to %s", self.name)
-        await self._async_apply_volume()
+        await self._async_apply_settings()
         self._notify()
 
     async def async_disconnect(self) -> None:
@@ -353,7 +365,7 @@ class LionChiefTrain:
         With momentum the change runs in the background and this returns at
         once; the Speed entity follows each step.
         """
-        speed = max(0, min(MAX_SPEED, int(speed)))
+        speed = max(0, min(self.speed_limit, int(speed)))
         self._cancel_ramp()
         self.target_speed = speed
         seconds = MOMENTUM_SECONDS.get(self.momentum, 0)
@@ -423,14 +435,59 @@ class LionChiefTrain:
             await self._async_send(CMD_MASTER_VOLUME, volume_level(self.volume))
         self._notify()
 
-    async def _async_apply_volume(self) -> None:
-        """Send the stored volume to a freshly connected engine."""
-        if self.volume is None or not self.connected:
+    async def async_set_sound_volume(self, sound: str, percent: int) -> None:
+        """Set the volume of one sound, 0 to 100 %. Stored while the engine is off."""
+        self.sound_volumes[sound] = max(0, min(100, int(percent)))
+        if self.connected:
+            await self._async_send_sound(sound)
+        self._notify()
+
+    async def async_set_sound_pitch(self, sound: str, pitch: int) -> None:
+        """Shift the pitch of one sound. Stored while the engine is off."""
+        self.sound_pitches[sound] = max(-MAX_PITCH, min(MAX_PITCH, int(pitch)))
+        if self.connected:
+            await self._async_send_sound(sound)
+        self._notify()
+
+    async def _async_send_sound(self, sound: str) -> None:
+        """Send a sound's volume, plus its pitch if one was chosen.
+
+        Both travel in one packet, so a pitch without a volume goes out at
+        full volume, which is what the engine starts with.
+        """
+        args = [SOUND_IDS[sound], volume_level(self.sound_volumes.get(sound, 100))]
+        if (pitch := self.sound_pitches.get(sound)) is not None:
+            args.append(pitch & 0xFF)
+        await self._async_send(CMD_EFFECT_VOLUME, *args)
+
+    async def async_set_smoke(self, on: bool) -> None:
+        """Turn the smoke unit on or off. Stored while the engine is off."""
+        self.smoke = on
+        if self.connected:
+            await self._async_send(CMD_SMOKE, 1 if on else 0)
+        self._notify()
+
+    async def async_set_speed_limit(self, limit: int) -> None:
+        """Cap the speed; slows the train if it is going faster."""
+        self.speed_limit = max(1, min(MAX_SPEED, int(limit)))
+        if self.connected and max(self.speed, self.target_speed) > self.speed_limit:
+            await self.async_set_speed(self.speed_limit)
+        self._notify()
+
+    async def _async_apply_settings(self) -> None:
+        """Send the stored settings to a freshly connected engine."""
+        if not self.connected:
             return
         try:
-            await self._async_send(CMD_MASTER_VOLUME, volume_level(self.volume))
+            if self.volume is not None:
+                await self._async_send(CMD_MASTER_VOLUME, volume_level(self.volume))
+            for sound in SOUND_IDS:
+                if sound in self.sound_volumes or sound in self.sound_pitches:
+                    await self._async_send_sound(sound)
+            if not self.smoke:
+                await self._async_send(CMD_SMOKE, 0)
         except HomeAssistantError as err:
-            _LOGGER.warning("%s: could not set the volume: %s", self.name, err)
+            _LOGGER.warning("%s: could not apply saved settings: %s", self.name, err)
 
     async def async_horn(self, seconds: float) -> None:
         """Blow the horn or whistle for a set time."""

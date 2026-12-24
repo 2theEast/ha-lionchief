@@ -361,3 +361,79 @@ async def test_volume_restored(
 def test_volume_level(percent: int, level: int) -> None:
     """Percent maps to the engine's 0-7 steps."""
     assert volume_level(percent) == level
+
+
+E = "lc_0_1_6491_e305"
+
+
+async def _connect(hass: HomeAssistant) -> None:
+    async_get_advertisement_callback(hass)(make_service_info())
+    await hass.async_block_till_done()
+
+
+async def _number(hass: HomeAssistant, key: str, value: int) -> None:
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": f"number.{E}_{key}", "value": value}, blocking=True
+    )
+
+
+async def test_sound_volumes_and_pitch(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """Each sound has its own id; pitch rides along once chosen."""
+    await _setup(hass)
+    await _connect(hass)
+    assert _writes(mock_client) == []
+    await _number(hass, "horn_volume", 35)
+    await _number(hass, "bell_volume", 0)
+    await _number(hass, "announcement_volume", 100)
+    await _number(hass, "engine_volume", 50)
+    await _number(hass, "horn_pitch", -2)
+    await _number(hass, "bell_pitch", 1)
+    assert [w[:-2] for w in _writes(mock_client)] == [
+        "00440102", "00440200", "00440307", "00440404", "00440102fe", "0044020001",
+    ]
+    assert all(sum(bytes.fromhex(w)) % 256 == 0 for w in _writes(mock_client))
+
+
+async def test_settings_resent_on_connect(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """Settings chosen with the engine off all go out on connect, once each."""
+    await _setup(hass)
+    await _set_volume(hass, 100)
+    await _number(hass, "announcement_volume", 35)
+    await hass.services.async_call("switch", "turn_off", {"entity_id": f"switch.{E}_smoke"}, blocking=True)
+    mock_establish.assert_not_called()
+    await _connect(hass)
+    assert [w[:-2] for w in _writes(mock_client)] == ["004c07", "00440302", "005000"]
+
+
+async def test_speed_limit(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """The limit caps new speeds and slows a faster train."""
+    await _setup(hass)
+    await _connect(hass)
+    await _number(hass, "speed", 20)
+    await _number(hass, "speed_limit", 10)
+    assert hass.states.get(SPEED).state == "10"
+    await _number(hass, "speed", 31)
+    assert [w[:-2] for w in _writes(mock_client)] == ["004514", "00450a", "00450a"]
+
+
+async def test_settings_restored(
+    hass: HomeAssistant, enable_bluetooth, mock_establish, mock_client
+) -> None:
+    """Sound volume and smoke-off survive a restart."""
+    mock_restore_cache_with_extra_data(
+        hass,
+        [
+            (State(f"number.{E}_horn_volume", "35"), {"native_max_value": 100, "native_min_value": 0, "native_step": 1, "native_unit_of_measurement": "%", "native_value": 35}),
+            (State(f"switch.{E}_smoke", "off"), {}),
+        ],
+    )
+    await _setup(hass)
+    assert hass.states.get(f"number.{E}_horn_volume").state == "35"
+    await _connect(hass)
+    assert [w[:-2] for w in _writes(mock_client)] == ["00440102", "005000"]
